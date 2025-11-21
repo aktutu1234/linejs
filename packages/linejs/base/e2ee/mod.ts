@@ -434,6 +434,35 @@ export class E2EE {
 		return res;
 	}
 
+	/**
+	 * 根据消息方向选择正确的密钥 (参考 CHRLINE-Patch Python 实现)
+	 */
+	private async resolveSelfKeyForMessage(
+		senderKeyId: number,
+		receiverKeyId: number,
+		isSelf: boolean,
+	): Promise<any> {
+		// 根据消息方向选择 keyId：自己发的用 senderKeyId，收到的用 receiverKeyId
+		const myKeyId = isSelf ? senderKeyId : receiverKeyId;
+
+		// 尝试使用指定的 keyId 获取密钥
+		const keyById = await this.getE2EESelfKeyDataByKeyId(myKeyId);
+		if (keyById) {
+			this.e2eeLog(
+				"resolveSelfKeySuccess",
+				`Using key ${myKeyId} for ${isSelf ? "sent" : "received"} message`,
+			);
+			return keyById;
+		}
+
+		// 如果找不到，回退到默认密钥并记录警告
+		this.e2eeLog(
+			"missingSelfKeyById",
+			`Key ${myKeyId} not found, falling back to default`,
+		);
+		return this.getE2EESelfKeyData(this.client.profile?.mid as string);
+	}
+
 	public async encryptE2EEMessage(
 		to: string,
 		data: string | Location | Record<string, any>,
@@ -694,7 +723,12 @@ export class E2EE {
 		this.e2eeLog("decryptE2EETextMessageSenderKeyId", senderKeyId);
 		this.e2eeLog("decryptE2EETextMessageReceiverKeyId", receiverKeyId);
 
-		const selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid);
+		// 修复：根据消息方向选择正确的密钥 (参考 CHRLINE-Patch)
+		const selfKey = await this.resolveSelfKeyForMessage(
+			senderKeyId,
+			receiverKeyId,
+			isSelf,
+		);
 		let privK = Buffer.from(selfKey.privKey, "base64");
 		let pubK: any;
 
@@ -752,6 +786,7 @@ export class E2EE {
 	): Promise<Location> {
 		const _from = messageObj.from;
 		const to = messageObj.to;
+		isSelf = _from === this.client.profile?.mid;
 		const toType = messageObj.toType;
 		const metadata = messageObj.contentMetadata;
 		const specVersion = metadata.e2eeVersion || "2";
@@ -765,8 +800,11 @@ export class E2EE {
 		this.e2eeLog("decryptE2EELocationMessageSenderKeyId", senderKeyId);
 		this.e2eeLog("decryptE2EELocationMessageReceiverKeyId", receiverKeyId);
 
-		const selfKey = await this.getE2EESelfKeyData(
-			this.client.profile?.mid as string,
+		// 修复：根据消息方向选择正确的密钥 (参考 CHRLINE-Patch)
+		const selfKey = await this.resolveSelfKeyForMessage(
+			senderKeyId,
+			receiverKeyId,
+			isSelf,
 		);
 		let privK = Buffer.from(selfKey.privKey, "base64");
 		let pubK: any;
@@ -811,6 +849,7 @@ export class E2EE {
 	): Promise<Record<string, any>> {
 		const _from = messageObj.from;
 		const to = messageObj.to;
+		isSelf = _from === this.client.profile?.mid;
 		const toType = messageObj.toType;
 		const metadata = messageObj.contentMetadata;
 		const specVersion = metadata.e2eeVersion || "2";
@@ -824,8 +863,11 @@ export class E2EE {
 		this.e2eeLog("decryptE2EELocationMessageSenderKeyId", senderKeyId);
 		this.e2eeLog("decryptE2EELocationMessageReceiverKeyId", receiverKeyId);
 
-		const selfKey = await this.getE2EESelfKeyData(
-			this.client.profile?.mid as string,
+		// 修复：根据消息方向选择正确的密钥 (参考 CHRLINE-Patch)
+		const selfKey = await this.resolveSelfKeyForMessage(
+			senderKeyId,
+			receiverKeyId,
+			isSelf,
 		);
 		let privK = Buffer.from(selfKey.privKey, "base64");
 		let pubK: any;
